@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <iomanip>
@@ -188,6 +189,7 @@ void PDT::expandPDT(Model* htn, bool effectLessActionsInSeparateLeaf){
 	// assign tasks to children
 	for (size_t mID = 0; mID < applicableMethodsForSOG.size(); mID++){
 		int m = get<0>(applicableMethodsForSOG[mID]);
+		if (!htn->isTotallyOrdered) sogMethodIDs.push_back(m);
 		int tIndex = get<1>(applicableMethodsForSOG[mID]);
 		int mIndex = get<2>(applicableMethodsForSOG[mID]);
 		assert(sog->methodSubTasksToVertices[mID].size() == htn->numSubTasks[m]);
@@ -677,10 +679,19 @@ void PDT::printDecomposition(Model * htn){
 	cout << outputID << " " << htn->taskNames[outputTask] << " -> " << 
 		htn->methodNames[outputMethod];
 
-	// output children
-	for (PDT* & child : children){
+	// The converter decodes compressed methods by subtask position. A
+	// partial-order SOG can assign those subtasks to vertices in another order.
+	auto printChild = [](PDT* child) {
 		int sub = child->getNextOutputTask();
 		if (sub != -1) cout << " " << sub;
+	};
+	if (htn->isTotallyOrdered) {
+		for (PDT* child : children) printChild(child);
+	} else {
+		auto it = find(sogMethodIDs.begin(), sogMethodIDs.end(), outputMethod);
+		assert(it != sogMethodIDs.end());
+		for (int v : sog->methodSubTasksToVertices[it - sogMethodIDs.begin()])
+			printChild(children[v]);
 	}
 	cout << endl;
 
