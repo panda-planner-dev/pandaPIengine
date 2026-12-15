@@ -137,6 +137,7 @@ struct reconstructed_plan {
 
 	std::deque<int> currentStack;
 
+	// State reached by tracing backwards to the root of this fragment.
 	BDD endState;
 
 	void printPlan(Model * htn){
@@ -757,6 +758,7 @@ reconstructed_plan extract2From(int curCost, int curDepth,
 					a.currentStack.push_front(sub2);
 					
 					a.root = b.root;
+					a.endState = b.endState;
 					//a.printPlan(htn);
 					return a;
 				}
@@ -935,6 +937,8 @@ reconstructed_plan extract2From(int curCost, int curDepth,
 		);
 
 
+		// Only exits consistent with the requested continuation can be used.
+		BDD exits = edgeBDD.ExistAbstract(sym_vars.existsVarsAux).ExistAbstract(sym_vars.existsVarsEff);
 		for (auto & [_preCost2, _preDepth2, lastTask, _toAgain, method2, remainingTask, remainingMethod, _] : eps_inserted[toVertex][cost][depth]){
 			DEBUG(pc(mc); std::cout << color(YELLOW,"Vertex was reachable with Epsilon when ") << " next on stack: t=" << remainingTask << " m=" << remainingMethod << " previous task: " << lastTask << " method: " << method2 << " " << endl);
 		
@@ -948,7 +952,10 @@ reconstructed_plan extract2From(int curCost, int curDepth,
 			epsilonTaskStack.push_back(remainingTask);
 			epsilonMethodStack.push_back(remainingMethod);
 			ensureBDD(remainingTask, remainingMethod, pCost, pDepth, sym_vars);
-			epsilonStateStack.push_back(edges[0][remainingTask][remainingMethod][cost][depth] * !edges[0][remainingTask][remainingMethod][pCost][pDepth]);
+			const auto &remainingEdges = edges[0][remainingTask][remainingMethod];
+			BDD candidates = remainingEdges.at(cost).at(depth) * !remainingEdges.at(pCost).at(pDepth) * exits;
+			if (candidates.IsZero()) continue;
+			epsilonStateStack.push_back(candidates);
 		
 			// regress through the last operation that we performed
 			predecessorsIsPossible = generatePredecessor(lastTask,toVertex,
@@ -1046,6 +1053,7 @@ reconstructed_plan extract2From(int curCost, int curDepth,
 			
 			a.currentStack = b.currentStack;
 			a.root = b.root;
+			a.endState = b.endState;
 			
 			//a.printPlan(htn);
 
@@ -1234,6 +1242,10 @@ void build_automaton(Model * htn){
 	auto addQ = [&] (int task, int to, int extraCost, int fromTask, int fromTo, int method, int cost, int depth, bool insertOnlyIfNonEmpty) {
 		std::tuple<int,int> tup = {task, to};
 		tracingInfo from = {currentCost, currentDepthInAbstract, fromTask, fromTo, method, cost, depth, extraCost};
+
+		// A shortcut can finish at a cost with no primitive work. Visit that
+		// layer as well, so the continuation edges are available at its cost.
+		if (extraCost > 0) prim_q.try_emplace(currentCost + extraCost);
 
 		std::vector<tracingInfo> * insertQueue;
 #ifndef NDEBUG

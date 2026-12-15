@@ -1,0 +1,5 @@
+(define (problem sample)
+ (:domain trials)
+ (:htn :parameters () :ordered-subtasks (and (visit)))
+ (:init (white))
+ (:goal (red)))
