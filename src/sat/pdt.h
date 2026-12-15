@@ -63,6 +63,8 @@ struct PDT {
 	PDT* mother;
 	vector<PDT*> children;
 	SOG* sog;
+	// optimiseSOG sorts methods before building its subtask-to-vertex maps.
+	vector<int> sogMethodIDs;
 
 	
 	vector<vector<bool>> prunedMethods;
